@@ -16,7 +16,7 @@ import {
 } from '../utils/security';
 import { setItemWithQuotaGuard } from '../utils/storageQuota';
 import {
-  createTailwindThemeScale,
+  applySchoolTheme,
   buildLegacySettingsFromSchoolIdentity,
   createSchoolIdentityFromLegacy,
   normalizeSchoolIdentity,
@@ -70,6 +70,7 @@ interface AppState {
   updateStatsData: (data: Partial<StatsData>) => void;
   schoolIdentity: SchoolIdentitySettings;
   updateSchoolIdentity: (data: SchoolIdentitySettings) => { success: boolean; errors: string[] };
+  persistSchoolIdentity: (data: SchoolIdentitySettings) => Promise<{ success: boolean; savedToDatabase: boolean; errors: string[] }>;
   brandSettings: BrandSettings;
   updateBrandSettings: (data: Partial<BrandSettings>) => void;
   downloadDocuments: DownloadDocumentsData;
@@ -137,37 +138,6 @@ function normalizeDownloadDocumentsData(raw: unknown, fallback: DownloadDocument
     ...merged,
     documents: Array.isArray(merged.documents) ? merged.documents : fallback.documents,
   };
-}
-
-function applySchoolTheme(identity: SchoolIdentitySettings) {
-  if (typeof document === 'undefined') return;
-
-  const root = document.documentElement;
-  const scale = createTailwindThemeScale(identity);
-  root.style.setProperty('--color-primary-50', scale.primary50);
-  root.style.setProperty('--color-primary-100', scale.primary100);
-  root.style.setProperty('--color-primary-200', scale.primary200);
-  root.style.setProperty('--color-primary-300', scale.primary300);
-  root.style.setProperty('--color-primary-400', scale.primary400);
-  root.style.setProperty('--color-primary-500', scale.primary500);
-  root.style.setProperty('--color-primary-600', scale.primary600);
-  root.style.setProperty('--color-primary-700', scale.primary700);
-  root.style.setProperty('--color-primary-800', scale.primary800);
-  root.style.setProperty('--color-primary-900', scale.primary900);
-  root.style.setProperty('--color-primary-950', scale.primary950);
-  root.style.setProperty('--color-accent-300', scale.accent300);
-  root.style.setProperty('--color-accent-400', scale.accent400);
-  root.style.setProperty('--color-accent-500', scale.accent500);
-  root.style.setProperty('--color-accent-600', scale.accent600);
-  root.style.setProperty('--school-primary', identity.primaryColor);
-  root.style.setProperty('--school-secondary', identity.secondaryColor);
-  root.style.setProperty('--school-accent', identity.accentColor);
-  root.style.setProperty('--school-footer-bg', identity.footerBackgroundColor);
-
-  // Apply visual element style attributes
-  root.setAttribute('data-icon-style', identity.iconStyle || 'material');
-  root.setAttribute('data-button-style', identity.buttonStyle || 'rounded');
-  root.setAttribute('data-card-style', identity.cardStyle || 'modern');
 }
 
 function toIdentityComparable(identity: SchoolIdentitySettings) {
@@ -244,9 +214,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [eskulCategories, setEskulCategories] = useState<string[]>([...DEFAULT_ESKUL_CATEGORY_LIST]);
   const [externalLinks, setExternalLinks] = useState<ExternalLink[]>([...DEFAULT_EXTERNAL_LINKS]);
 
-  const persistSetting = useCallback((key: string, value: unknown) => {
-    void saveSetting(key, value);
+  const persistSetting = useCallback((key: string, value: unknown): Promise<boolean> => {
     safeWriteCache(key, value);
+    return saveSetting(key, value);
   }, []);
 
   useEffect(() => {
@@ -580,7 +550,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     persistSetting(SETTINGS_DB_KEYS.stats, next);
     return next;
   });
-  const updateSchoolIdentity = (data: SchoolIdentitySettings) => {
+  const applyAndPrepareIdentity = (data: SchoolIdentitySettings): {
+    success: boolean;
+    errors: string[];
+    next?: SchoolIdentitySettings;
+    legacy?: ReturnType<typeof buildLegacySettingsFromSchoolIdentity>;
+  } => {
     const next = prepareSchoolIdentityForSave(schoolIdentity, data);
     const errors = validateSchoolIdentity(next);
     if (errors.length > 0) {
@@ -596,11 +571,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setBrandSettings(legacy.brandSettings);
     setContactInfo(legacy.contactInfo);
     setFooterCredit(legacy.footerCredit);
-    persistSetting(SETTINGS_DB_KEYS.schoolIdentity, next);
-    persistSetting(SETTINGS_DB_KEYS.brand, legacy.brandSettings);
-    persistSetting(SETTINGS_DB_KEYS.contact, legacy.contactInfo);
-    persistSetting(SETTINGS_DB_KEYS.footer, legacy.footerCredit);
+    return { success: true, errors: [], next, legacy };
+  };
+
+  const updateSchoolIdentity = (data: SchoolIdentitySettings) => {
+    const prepared = applyAndPrepareIdentity(data);
+    if (!prepared.success || !prepared.next || !prepared.legacy) {
+      return { success: false, errors: prepared.errors };
+    }
+    void persistSetting(SETTINGS_DB_KEYS.schoolIdentity, prepared.next);
+    void persistSetting(SETTINGS_DB_KEYS.brand, prepared.legacy.brandSettings);
+    void persistSetting(SETTINGS_DB_KEYS.contact, prepared.legacy.contactInfo);
+    void persistSetting(SETTINGS_DB_KEYS.footer, prepared.legacy.footerCredit);
     return { success: true, errors: [] };
+  };
+
+  const persistSchoolIdentity = async (data: SchoolIdentitySettings) => {
+    const prepared = applyAndPrepareIdentity(data);
+    if (!prepared.success || !prepared.next || !prepared.legacy) {
+      return { success: false, savedToDatabase: false, errors: prepared.errors };
+    }
+    const [identitySaved] = await Promise.all([
+      persistSetting(SETTINGS_DB_KEYS.schoolIdentity, prepared.next),
+      persistSetting(SETTINGS_DB_KEYS.brand, prepared.legacy.brandSettings),
+      persistSetting(SETTINGS_DB_KEYS.contact, prepared.legacy.contactInfo),
+      persistSetting(SETTINGS_DB_KEYS.footer, prepared.legacy.footerCredit),
+    ]);
+    return { success: true, savedToDatabase: identitySaved, errors: [] };
   };
   const updateBrandSettings = (data: Partial<BrandSettings>) => {
     setBrandSettings(prev => {
@@ -946,7 +943,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sliderItems, addSliderItem, updateSliderItem, deleteSliderItem, reorderSlider,
       profileData, updateProfileData,
       statsData, updateStatsData,
-      schoolIdentity, updateSchoolIdentity,
+      schoolIdentity, updateSchoolIdentity, persistSchoolIdentity,
       brandSettings, updateBrandSettings,
       downloadDocuments, updateDownloadDocuments, addDownloadDocument, updateDownloadDocument, deleteDownloadDocument,
       footerCredit, updateFooterCredit,

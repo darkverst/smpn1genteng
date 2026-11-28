@@ -26,7 +26,7 @@ import {
   initialSliderItems
 } from '../types';
 import RichTextEditor from '../components/RichTextEditor';
-import { applyThemePreset, SCHOOL_THEME_PRESETS, BOTTOM_NAV_STYLES, ICON_STYLES, BUTTON_STYLES, CARD_STYLES, HERO_CURVE_STYLES, SAMBUTAN_STYLES } from '../utils/schoolIdentity';
+import { applySchoolTheme, applyThemePreset, SCHOOL_THEME_PRESETS, BOTTOM_NAV_STYLES, ICON_STYLES, BUTTON_STYLES, CARD_STYLES, HERO_CURVE_STYLES, SAMBUTAN_STYLES } from '../utils/schoolIdentity';
 import { getButtonStyle, getCardStyle, getIconBadgeStyle, getIconSvgEffect } from '../utils/themeStyles';
 import { cn } from '../utils/cn';
 import {
@@ -80,7 +80,7 @@ export default function Dashboard() {
     sliderItems, addSliderItem, updateSliderItem, deleteSliderItem, reorderSlider,
     profileData, updateProfileData,
     statsData, updateStatsData,
-    schoolIdentity, updateSchoolIdentity,
+    schoolIdentity, updateSchoolIdentity, persistSchoolIdentity,
     downloadDocuments, updateDownloadDocuments, addDownloadDocument, updateDownloadDocument, deleteDownloadDocument,
     seoData, updateSEOData,
     analyticsData, resetAnalytics,
@@ -248,6 +248,13 @@ export default function Dashboard() {
   }, [agenda.length, downloadDocuments.documents.length, extracurricular.length, gallery.length, instagramSettings.posts.length, news.length, sliderItems.length, sponsorsData.sponsors.length]);
 
   useEffect(() => { setIdentityForm(schoolIdentity); }, [schoolIdentity]);
+  useEffect(() => {
+    if (activeTab === 'theme') {
+      applySchoolTheme(identityForm);
+    } else {
+      applySchoolTheme(schoolIdentity);
+    }
+  }, [activeTab, identityForm, schoolIdentity]);
   useEffect(() => { setSmpbForm(smpbButton); }, [smpbButton]);
   useEffect(() => { setProfileForm(profileData); }, [profileData]);
   useEffect(() => { setStatsForm(statsData); }, [statsData]);
@@ -640,7 +647,7 @@ export default function Dashboard() {
     setTimeout(() => setStatsSaved(false), 2000);
   };
 
-  const saveIdentity = () => {
+  const saveIdentity = async () => {
     const normalizedIdentity: SchoolIdentitySettings = {
       ...identityForm,
       schoolName: identityForm.schoolName.trim(),
@@ -664,7 +671,10 @@ export default function Dashboard() {
       developerUrl: identityForm.developerUrl.trim(),
     };
 
-    const result = updateSchoolIdentity(normalizedIdentity);
+    const result = persistSchoolIdentity
+      ? await persistSchoolIdentity(normalizedIdentity)
+      : { ...updateSchoolIdentity(normalizedIdentity), savedToDatabase: true };
+
     if (!result.success) {
       setIdentitySaved(false);
       setIdentityErrors(result.errors);
@@ -673,8 +683,18 @@ export default function Dashboard() {
     }
 
     setIdentityErrors([]);
+    if (!result.savedToDatabase) {
+      setIdentitySaved(false);
+      addToast({
+        title: 'Gagal Sinkron Database',
+        message: 'Perubahan diterapkan secara lokal, namun gagal tersimpan ke database Supabase. Periksa koneksi internet Anda.',
+        type: 'error',
+      });
+      return;
+    }
+
     setIdentitySaved(true);
-    notifySaved(activeTab === 'theme' ? 'Tema & Tampilan Website Berhasil Disimpan!' : 'Identitas & Logo Sekolah Berhasil Disimpan!');
+    notifySaved(activeTab === 'theme' ? 'Tema & Tampilan Website Berhasil Disimpan ke Database!' : 'Identitas & Logo Sekolah Berhasil Disimpan ke Database!');
     setTimeout(() => setIdentitySaved(false), 2500);
   };
 

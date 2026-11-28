@@ -6,6 +6,7 @@ import {
   initialSchoolIdentitySettings,
 } from '../types';
 import {
+  applySchoolTheme,
   applyThemePreset,
   buildLegacySettingsFromSchoolIdentity,
   createTailwindThemeScale,
@@ -141,5 +142,31 @@ describe('school identity utils', () => {
     expect(invalid.iconStyle).toBe('material');
     expect(invalid.buttonStyle).toBe('rounded');
     expect(invalid.cardStyle).toBe('modern');
+  });
+
+  it('applySchoolTheme menerapkan variabel CSS tema dan atribut data-*-style ke documentElement', () => {
+    const customIdentity = applyThemePreset(
+      {
+        ...initialSchoolIdentitySettings,
+        iconStyle: '3d',
+        buttonStyle: 'pill',
+        cardStyle: 'glass',
+      },
+      'cyber',
+    );
+
+    applySchoolTheme(customIdentity);
+
+    const scale = createTailwindThemeScale(customIdentity);
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue('--school-primary')).toBe('#0284c7');
+    expect(root.style.getPropertyValue('--school-secondary')).toBe('#0369a1');
+    expect(root.style.getPropertyValue('--school-accent')).toBe('#06b6d4');
+    expect(root.style.getPropertyValue('--school-footer-bg')).toBe('#082f49');
+    expect(root.style.getPropertyValue('--color-primary-500')).toBe(scale.primary500);
+    expect(root.style.getPropertyValue('--color-primary-600')).toBe(scale.primary600);
+    expect(root.getAttribute('data-icon-style')).toBe('3d');
+    expect(root.getAttribute('data-button-style')).toBe('pill');
+    expect(root.getAttribute('data-card-style')).toBe('glass');
   });
 });

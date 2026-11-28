@@ -48,20 +48,37 @@ export default function SambutanSection({
   const identity = propIdentity || context.schoolIdentity;
   const isLoggedIn = propIsAdmin !== undefined ? propIsAdmin : context.isLoggedIn;
   const updateSchoolIdentity = context.updateSchoolIdentity;
+  const persistSchoolIdentity = context.persistSchoolIdentity;
 
   const [previewStyle, setPreviewStyle] = useState<SambutanStyle | null>(null);
   const [isSaved, setIsSaved] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const activeStyle: SambutanStyle =
     styleOverride || previewStyle || identity.sambutanStyle || 'modern-card';
 
-  const handleSaveAsDefault = () => {
-    if (!updateSchoolIdentity) return;
-    const res = updateSchoolIdentity({
+  const handleSaveAsDefault = async () => {
+    const nextIdentity = {
       ...identity,
       sambutanStyle: activeStyle,
-    });
+    };
+    setSaveError(false);
+
+    if (persistSchoolIdentity) {
+      const res = await persistSchoolIdentity(nextIdentity);
+      if (res.success && res.savedToDatabase) {
+        setIsSaved(true);
+        setTimeout(() => setIsSaved(false), 2500);
+      } else {
+        setSaveError(true);
+        setTimeout(() => setSaveError(false), 3000);
+      }
+      return;
+    }
+
+    if (!updateSchoolIdentity) return;
+    const res = updateSchoolIdentity(nextIdentity);
     if (res.success) {
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 2500);
@@ -108,8 +125,10 @@ export default function SambutanSection({
                   {isSaved ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-accent-300" />
-                      <span>Tersimpan!</span>
+                      <span>Tersimpan di DB!</span>
                     </>
+                  ) : saveError ? (
+                    <span>Gagal Simpan DB</span>
                   ) : (
                     <>
                       <Save className="h-3.5 w-3.5" />

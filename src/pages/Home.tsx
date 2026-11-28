@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Users, Award, BookOpen, GraduationCap, Calendar, Newspaper, ChevronRight, Star, ChevronLeft } from 'lucide-react';
+import { ArrowRight, Users, Award, BookOpen, GraduationCap, Calendar, Newspaper, ChevronRight, Star, ChevronLeft, Save, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { NewsCard, AgendaCard } from '../components/Cards';
 import AgendaDetailModal from '../components/AgendaDetailModal';
@@ -14,9 +14,29 @@ import { getButtonStyle, getCardStyle, getIconBadgeStyle, getIconSvgEffect, getS
 import { cn } from '../utils/cn';
 
 export default function Home() {
-  const { news, agenda, sliderItems, profileData, statsData, instagramSettings, schoolIdentity, isLoggedIn } = useApp();
+  const { news, agenda, sliderItems, profileData, statsData, instagramSettings, schoolIdentity, isLoggedIn, persistSchoolIdentity, updateSchoolIdentity } = useApp();
   const [previewCurveStyle, setPreviewCurveStyle] = useState<HeroCurveStyle | undefined>(undefined);
+  const [curveSaved, setCurveSaved] = useState(false);
   const activeCurveStyle = previewCurveStyle || schoolIdentity.heroCurveStyle || 'wave-double';
+
+  const handleSaveCurveStyle = async () => {
+    const nextIdentity = { ...schoolIdentity, heroCurveStyle: activeCurveStyle };
+    if (persistSchoolIdentity) {
+      const res = await persistSchoolIdentity(nextIdentity);
+      if (res.success && res.savedToDatabase) {
+        setCurveSaved(true);
+        setTimeout(() => setCurveSaved(false), 2500);
+      }
+      return;
+    }
+    if (updateSchoolIdentity) {
+      const res = updateSchoolIdentity(nextIdentity);
+      if (res.success) {
+        setCurveSaved(true);
+        setTimeout(() => setCurveSaved(false), 2500);
+      }
+    }
+  };
   const latestNews = news.slice(0, 3);
   const upcomingAgenda = agenda.slice(0, 3);
   const shouldShowInstagramSection =
@@ -214,7 +234,7 @@ export default function Home() {
                 <span className="text-sm">🌊</span>
                 <span>Mode Admin - Pratinjau Garis Melengkung:</span>
               </span>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {HERO_CURVE_STYLES.map((curve) => (
                   <button
                     key={curve.id}
@@ -230,6 +250,14 @@ export default function Home() {
                     {curve.label.split(' (')[0]}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={handleSaveCurveStyle}
+                  className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shadow-xs transition-all cursor-pointer"
+                >
+                  {curveSaved ? <Check className="h-3 w-3" /> : <Save className="h-3 w-3" />}
+                  <span>{curveSaved ? 'Tersimpan DB!' : 'Simpan'}</span>
+                </button>
               </div>
             </div>
           )}

@@ -737,3 +737,36 @@ export function prepareSchoolIdentityForSave(current: SchoolIdentitySettings, dr
     updatedAt: new Date().toISOString(),
   };
 }
+
+/**
+ * Terapkan warna tema sekolah dan atribut gaya UI (ikon, tombol, kartu) ke root DOM.
+ */
+export function applySchoolTheme(identity: SchoolIdentitySettings): void {
+  if (typeof document === 'undefined') return;
+
+  const root = document.documentElement;
+  const scale = createTailwindThemeScale(identity);
+  root.style.setProperty('--color-primary-50', scale.primary50);
+  root.style.setProperty('--color-primary-100', scale.primary100);
+  root.style.setProperty('--color-primary-200', scale.primary200);
+  root.style.setProperty('--color-primary-300', scale.primary300);
+  root.style.setProperty('--color-primary-400', scale.primary400);
+  root.style.setProperty('--color-primary-500', scale.primary500);
+  root.style.setProperty('--color-primary-600', scale.primary600);
+  root.style.setProperty('--color-primary-700', scale.primary700);
+  root.style.setProperty('--color-primary-800', scale.primary800);
+  root.style.setProperty('--color-primary-900', scale.primary900);
+  root.style.setProperty('--color-primary-950', scale.primary950);
+  root.style.setProperty('--color-accent-300', scale.accent300);
+  root.style.setProperty('--color-accent-400', scale.accent400);
+  root.style.setProperty('--color-accent-500', scale.accent500);
+  root.style.setProperty('--color-accent-600', scale.accent600);
+  root.style.setProperty('--school-primary', identity.primaryColor);
+  root.style.setProperty('--school-secondary', identity.secondaryColor);
+  root.style.setProperty('--school-accent', identity.accentColor);
+  root.style.setProperty('--school-footer-bg', identity.footerBackgroundColor);
+
+  root.setAttribute('data-icon-style', identity.iconStyle || 'material');
+  root.setAttribute('data-button-style', identity.buttonStyle || 'rounded');
+  root.setAttribute('data-card-style', identity.cardStyle || 'modern');
+}
